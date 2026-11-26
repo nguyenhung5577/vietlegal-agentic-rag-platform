@@ -83,6 +83,7 @@ class LegalRetriever:
 
         self._store: Optional[QdrantHybridStore] = None
         self._embed_model = None
+        self._query_vec_cache: Dict[str, List[float]] = {}
         self.reranker = RerankerService()
 
     def _load_or_build_graph(self) -> LegalGraph:
@@ -189,11 +190,17 @@ class LegalRetriever:
 
     def _encode_queries(self, queries: List[str]) -> List[List[float]]:
         _, embed_model = self._ensure_qdrant_and_embedder()
-        try:
-            vecs = embed_model.encode(queries, prompt_name="query", normalize_embeddings=True, show_progress_bar=False)
-        except Exception:
-            vecs = embed_model.encode(queries, normalize_embeddings=True, show_progress_bar=False)
-        return vecs.tolist()
+        missing = [q for q in queries if q not in self._query_vec_cache]
+        if missing:
+            try:
+                vecs = embed_model.encode(missing, prompt_name="query", normalize_embeddings=True, show_progress_bar=False)
+            except Exception:
+                vecs = embed_model.encode(missing, normalize_embeddings=True, show_progress_bar=False)
+            if len(self._query_vec_cache) > 128:
+                self._query_vec_cache.clear()
+            for q, v in zip(missing, vecs.tolist()):
+                self._query_vec_cache[q] = v
+        return [self._query_vec_cache[q] for q in queries]
 
     def _encode_query(self, query: str) -> List[float]:
         return self._encode_queries([query])[0]

@@ -16,8 +16,10 @@ Graph Topology:
 from __future__ import annotations
 
 import json
+import queue
 import re
 import sys
+import threading
 import time
 import unicodedata
 from pathlib import Path
@@ -803,18 +805,66 @@ def stream_query_pipeline(
     full_answer_parts: List[str] = []
     messages = [SystemMessage(content=_GENERATOR_SYSTEM), HumanMessage(content=user_prompt)]
     last_exc: Optional[Exception] = None
+    used_model = ""
+    t_gen_start = time.perf_counter()
 
-    for label, llm in get_generator_candidates():
+    def _stream_with_first_token_timeout(llm: BaseChatModel, first_token_timeout: float, chunk_timeout: float) -> Iterator[str]:
+        """Stream tokens via worker thread so a stalled provider fails over within first_token_timeout seconds."""
+        q: queue.Queue = queue.Queue()
+        stop_evt = threading.Event()
+        sentinel = object()
+
+        def _worker() -> None:
+            try:
+                for chunk in llm.stream(
+                    messages,
+                    config={"callbacks": callbacks} if callbacks else None,
+                ):
+                    if stop_evt.is_set():
+                        break
+                    txt = _sanitize_text(_message_content_to_text(chunk.content))
+                    if txt:
+                        q.put(("token", txt))
+                q.put(("done", sentinel))
+            except Exception as exc:
+                q.put(("error", exc))
+
+        t = threading.Thread(target=_worker, daemon=True)
+        t.start()
+        got_first = False
+        while True:
+            wait_s = chunk_timeout if got_first else first_token_timeout
+            try:
+                kind, payload = q.get(timeout=wait_s)
+            except queue.Empty:
+                stop_evt.set()
+                raise TimeoutError(
+                    f"No {'next' if got_first else 'first'} token received within {wait_s:.0f}s"
+                )
+            if kind == "token":
+                got_first = True
+                yield payload
+            elif kind == "error":
+                raise payload
+            else:
+                break
+
+    candidates = get_generator_candidates()
+    first_tok_timeout = float(config.GENERATOR_FIRST_TOKEN_TIMEOUT)
+    chunk_timeout = float(max(config.GENERATOR_TIMEOUT_SECONDS, 20))
+
+    for idx, (label, llm) in enumerate(candidates):
+        is_last = idx == len(candidates) - 1
         try:
             full_answer_parts.clear()
-            for chunk in llm.stream(
-                messages,
-                config={"callbacks": callbacks} if callbacks else None,
+            for txt in _stream_with_first_token_timeout(
+                llm,
+                first_token_timeout=(chunk_timeout if is_last else first_tok_timeout),
+                chunk_timeout=chunk_timeout,
             ):
-                txt = _sanitize_text(_message_content_to_text(chunk.content))
-                if txt:
-                    full_answer_parts.append(txt)
-                    yield {"type": "token", "text": txt}
+                full_answer_parts.append(txt)
+                yield {"type": "token", "text": txt}
+            used_model = label
             last_exc = None
             break
         except Exception as exc:
@@ -828,9 +878,14 @@ def stream_query_pipeline(
     if last_exc is not None:
         raise last_exc
 
-    full_answer = "".join(full_answer_parts)
+    full_answer = _sanitize_text("".join(full_answer_parts))
     report = _verifier.verify(full_answer, retrieval_result.get("retrieved_articles") or []).to_dict()
-    yield {"type": "done", "verification": report}
+    yield {
+        "type": "done",
+        "verification": report,
+        "generator_model": used_model,
+        "generator_s": round(time.perf_counter() - t_gen_start, 2),
+    }
 
 
 if __name__ == "__main__":

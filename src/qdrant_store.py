@@ -204,13 +204,13 @@ class QdrantHybridStore:
             Prefetch(
                 query=list(query_dense_vector),
                 using="dense",
-                limit=max(top_k * 2, 40),
+                limit=max(top_k, 25),
                 filter=qfilter,
             ),
             Prefetch(
                 query=SparseVector(indices=s_idx, values=s_val),
                 using="sparse",
-                limit=max(top_k * 2, 40),
+                limit=max(top_k, 25),
                 filter=qfilter,
             ),
         ]
