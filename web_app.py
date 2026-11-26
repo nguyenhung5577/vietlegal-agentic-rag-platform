@@ -1,4 +1,17 @@
-import re
+"""
+VietLegal v2.0 — Streamlit Interactive Demo UI.
+───────────────────────────────────────────────
+Features:
+  - Multi-turn conversational legal chat
+  - Optional Temporal Time-Travel (`as_of_date` selector: Hiện hành 2025-2026 vs Trước 01/07/2025)
+  - Live LangGraph Execution Trace (Router -> Hybrid+Graph -> CRAG Grader -> Generator -> Verifier)
+  - Deterministic Citation & Temporal Verification Badge
+  - Interactive Amendment Diff View (Base Statute vs Chronological Amendment/Repeal Patches)
+  - 1-Hop Legal Graph Neighborhood Inspector
+"""
+
+from __future__ import annotations
+
 import sys
 import time
 from pathlib import Path
@@ -9,142 +22,250 @@ ROOT = Path(__file__).resolve().parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from src.agent import generate_stream, orchestrate, retrieve
-
+from src.agent import _sanitize_text, stream_query_pipeline
+from src.retriever import get_retriever
 
 SAMPLE_QUESTIONS = [
-    "Công ty trách nhiệm hữu hạn một thành viên là gì?",
-    "Luật Doanh nghiệp điều chỉnh những loại hình doanh nghiệp nào?",
-    "Doanh nghiệp có được kinh doanh ngành nghề chưa ghi trong Giấy chứng nhận đăng ký doanh nghiệp không?",
-    "Công ty TNHH hai thành viên trở lên khác công ty cổ phần ở điểm nào về thành viên/cổ đông và chuyển nhượng vốn?",
-    "Một công ty TNHH muốn chuyển đổi thành công ty cổ phần để gọi vốn. Các vấn đề pháp lý chính cần kiểm tra là gì?",
-    "Tôi muốn biết cách tránh bị xử phạt khi không đăng ký thay đổi nội dung doanh nghiệp.",
-    "Tranh chấp giữa cổ đông thì cơ quan đăng ký kinh doanh có giải quyết không?",
+    {
+        "tag": "Bãi bỏ & Time-Travel (2025)",
+        "question": "Điều 26 Luật Doanh nghiệp quy định trình tự, thủ tục đăng ký doanh nghiệp như thế nào? Có khoản nào bị bãi bỏ theo Luật 76/2025/QH15 không?",
+    },
+    {
+        "tag": "Sửa đổi Tài chính & Ngoại lệ (2025)",
+        "question": "Theo Điều 128 Luật Doanh nghiệp sửa đổi 2025, tỷ lệ nợ phải trả trên vốn chủ sở hữu khi phát hành trái phiếu riêng lẻ là bao nhiêu và có ngoại lệ nào không?",
+    },
+    {
+        "tag": "Graph đa tầng AMENDS + CITES",
+        "question": "Nhóm cổ đông muốn yêu cầu triệu tập Đại hội đồng cổ đông bất thường theo Luật Doanh nghiệp sửa đổi 2025 phải nộp hồ sơ, chứng cứ gì? Nếu HĐQT không triệu tập thì xử lý thế nào?",
+    },
+    {
+        "tag": "Pháp Điển Ngân hàng (RELATED_TO)",
+        "question": "Bảo lãnh, chuyển nhượng, cầm cố, nhờ thu và thanh toán đối với hối phiếu nhận nợ trong lĩnh vực ngân hàng được quy định thế nào và liên quan tới các điều khoản nào?",
+    },
 ]
 
-
-def _set_sample_question(question: str) -> None:
-    st.session_state["query_input"] = question
+st.set_page_config(page_title="VietLegal v2.0 — Temporal GraphRAG", layout="wide")
 
 
-def _split_context_blocks(context: str) -> list[str]:
-    blocks = re.split(r"\n=+\n", context)
-    return [block.strip() for block in blocks if block.strip()]
+@st.cache_resource(show_spinner="Đang khởi động chỉ mục Qdrant & Legal Graph (chỉ chạy 1 lần)...")
+def _warm_retriever():
+    r = get_retriever()
+    r._ensure_qdrant_and_embedder()
+    r.reranker._init_backend()
+    return r
 
 
-def _run_retrieval(query: str):
-    cache = st.session_state.setdefault("retrieval_cache", {})
-    if query in cache:
-        return cache[query]
+_warm_retriever()
 
-    timings = {}
+st.title("VietLegal v2.0 — Temporal Agentic GraphRAG")
+st.caption(
+    "LangGraph Corrective RAG · Qdrant Unified Hybrid (Dense+Sparse) · "
+    "Legal Amendment Property Graph · Deterministic Citation & Temporal Verifier"
+)
 
-    t0 = time.perf_counter()
-    plan = orchestrate(query)
-    timings["orchestrator"] = time.perf_counter() - t0
-
-    if plan.get("out_of_scope"):
-        return plan, "", timings
-
-    t1 = time.perf_counter()
-    context = retrieve(plan, query)
-    timings["retriever"] = time.perf_counter() - t1
-    result = (plan, context, timings)
-    cache[query] = result
-    return result
-
-
-st.set_page_config(page_title="VietLegal RAG", layout="wide")
-
-st.title("VietLegal RAG")
-st.caption("Tra cứu pháp luật Việt Nam với agentic query planning, hybrid retrieval, rerank và câu trả lời có căn cứ.")
+if "messages" not in st.session_state:
+    st.session_state["messages"] = []
 
 with st.sidebar:
-    st.header("VietLegalRAG")
-    st.write(
-        "Demo RAG pháp lý tiếng Việt cho tra cứu điều luật, tư vấn tình huống đầu tư/doanh nghiệp "
-        "và kiểm tra căn cứ pháp lý trong tập văn bản đã nạp."
+    st.header("Cấu hình Tra cứu")
+    temporal_mode = st.radio(
+        "Mốc hiệu lực pháp luật (Time-Travel)",
+        options=["Hiện hành (Mới nhất 2025–2026)", "Trước 01/07/2025 (2024-12-31)", "Tùy chọn ngày..."],
+        index=0,
     )
+    as_of_date = None
+    if temporal_mode == "Trước 01/07/2025 (2024-12-31)":
+        as_of_date = "2024-12-31"
+    elif temporal_mode == "Tùy chọn ngày...":
+        as_of_date = st.text_input("Ngày hiệu lực (YYYY-MM-DD)", value="2025-07-01").strip() or None
+
     st.divider()
-    st.subheader("Có thể tra cứu")
+    st.subheader("Phạm vi Pháp lý (8 Chủ đề + 2025 Overlay)")
     st.markdown(
         """
-- Luật Doanh nghiệp 2020 và luật sửa đổi 2025
-- Luật Đầu tư 2025
-- Nghị định 31/2021/NĐ-CP
-- Nghị định 47/2021/NĐ-CP
-- Nghị định 153/2020/NĐ-CP
-- Nghị định 168/2025/NĐ-CP
-- Các phụ lục, danh mục ngành nghề và điều khoản liên quan trong dữ liệu
+- **Ngân hàng, Tiền tệ & Tài chính** (Bộ Pháp Điển)
+- **Thuế, Phí, Lệ phí & Kế toán, Kiểm toán**
+- **Doanh nghiệp, Đầu tư, Thương mại & Bảo hiểm**
+- **Lao động**
+- **Cập nhật hiệu lực 2025–2026:** Luật DN sửa đổi `76/2025/QH15`, Luật Đầu tư `143/2025/QH15`, NĐ `168/2025/NĐ-CP`
         """.strip()
     )
+
+    if st.button("Xóa lịch sử hội thoại", use_container_width=True):
+        st.session_state["messages"] = []
+        st.rerun()
+
     st.divider()
-    st.caption("Hệ thống là demo kỹ thuật RAG, không thay thế ý kiến tư vấn pháp lý chính thức.")
+    st.caption("Demo kỹ thuật AI Engineering — không thay thế tư vấn pháp lý chính thức.")
 
-
-default_query = (
-    "Một nhà đầu tư Hàn Quốc muốn góp 60% vốn vào một công ty Việt Nam hoạt động "
-    "trong ngành giáo dục. Hệ thống cần kiểm tra những nhóm điều kiện pháp lý nào trước khi kết luận?"
-)
-if "query_input" not in st.session_state:
-    st.session_state["query_input"] = default_query
-
-query = st.text_area("Câu hỏi", key="query_input", height=105)
-
-with st.expander("Câu hỏi mẫu", expanded=True):
+with st.expander("Câu hỏi mẫu tiêu biểu (kiểm thử hiệu lực 2025 & liên kết Graph)", expanded=len(st.session_state["messages"]) == 0):
     cols = st.columns(2)
-    for idx, sample in enumerate(SAMPLE_QUESTIONS):
-        cols[idx % 2].button(
-            sample,
-            key=f"sample_question_{idx}",
-            use_container_width=True,
-            on_click=_set_sample_question,
-            args=(sample,),
+    for idx, item in enumerate(SAMPLE_QUESTIONS):
+        with cols[idx % 2]:
+            with st.container(border=True):
+                st.caption(item["tag"])
+                st.markdown(item["question"])
+                if st.button("Tra cứu câu này", key=f"sample_{idx}", use_container_width=True):
+                    st.session_state["pending_prompt"] = item["question"]
+
+
+def _render_verification_badge(ver: dict) -> None:
+    if not ver:
+        return
+    passed = ver.get("passed", True)
+    prec = ver.get("citation_precision", 1.0) * 100
+    total = ver.get("total_citations", 0)
+    if passed:
+        st.success(f"Citation & Temporal Verifier: PASSED · Grounding {prec:.0f}% ({total} trích dẫn đã xác thực)")
+    else:
+        st.warning(
+            f"Verifier Cảnh báo · Grounding {prec:.0f}% · "
+            f"Trích dẫn ngoài ngữ cảnh: {ver.get('ungrounded_citations', [])} · "
+            f"Cảnh báo hiệu lực: {ver.get('temporal_warnings', [])}"
         )
 
-if st.button("Tra cứu", type="primary", disabled=not query.strip()):
-    query = query.strip()
 
-    with st.spinner("Đang phân tích câu hỏi và truy xuất văn bản..."):
+def _render_evidence_and_diff(articles: list[dict], trace: list[dict]) -> None:
+    tab_trace, tab_diff, tab_graph = st.tabs(
+        ["LangGraph Trace", "Amendment Diff & Nguồn", "Legal Graph Neighbors"]
+    )
+    with tab_trace:
+        st.json(trace)
+
+    with tab_diff:
+        if not articles:
+            st.info("Không có điều khoản nào được truy xuất.")
+        for idx, art in enumerate(articles, start=1):
+            meta = art.get("metadata", {})
+            status = meta.get("temporal_status", "active")
+            badge = {"active": "[HIỆN HÀNH]", "amended": "[SỬA ĐỔI]", "partially_repealed": "[BÃI BỎ MỘT PHẦN]"}.get(
+                status, ""
+            )
+            title = f"{idx}. {badge} {meta.get('title', '')} ({meta.get('number', '')}) — {meta.get('article', '')}"
+            with st.expander(title, expanded=(idx == 1 or bool(art.get("amendments")))):
+                amendments = art.get("amendments") or []
+                if amendments:
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        st.markdown("**Bản gốc trước sửa đổi**")
+                        st.text(art.get("base_text", "")[:2500])
+                    with c2:
+                        st.markdown("**Bản cập nhật / Sửa đổi / Bãi bỏ**")
+                        for am in amendments:
+                            st.info(
+                                f"**[{am['relation']}] {am['source_doc_number']}** "
+                                f"(Hiệu lực: `{am['effective_date']}` | Khoản: `{', '.join(am.get('target_clauses', [])) or 'toàn điều'}`)\n\n"
+                                f"{am['patch_text'][:2000]}"
+                            )
+                else:
+                    st.text(art.get("text", "")[:2500])
+
+    with tab_graph:
+        if not articles:
+            st.info("Không có nút đồ thị.")
+        else:
+            retriever = get_retriever()
+            rows = []
+            for art in articles[:5]:
+                neighbors = retriever.legal_graph.expand_neighbors([art["id"]], max_neighbors=5)
+                for nb in neighbors:
+                    rows.append(
+                        {
+                            "Từ Điều": art["id"],
+                            "Quan hệ": nb["relation"],
+                            "Chiều": nb["direction"],
+                            "Đích": nb["node"].node_id,
+                            "Văn bản đích": f"{nb['node'].doc_number} — {nb['node'].article_title[:80]}",
+                        }
+                    )
+            if rows:
+                st.dataframe(rows, use_container_width=True)
+            else:
+                st.caption("Không có cạnh đồ thị 1-hop nào cho các điều khoản này.")
+
+
+# Render previous turns
+for msg in st.session_state["messages"]:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+        if msg["role"] == "assistant" and msg.get("meta"):
+            _render_verification_badge(msg["meta"].get("verification", {}))
+            _render_evidence_and_diff(
+                msg["meta"].get("retrieved_articles", []),
+                msg["meta"].get("trace", []),
+            )
+
+prompt = st.chat_input("Nhập câu hỏi pháp luật Việt Nam (hỗ trợ hỏi nối tiếp nhiều lượt)...")
+if not prompt and st.session_state.get("pending_prompt"):
+    prompt = st.session_state.pop("pending_prompt")
+
+if prompt:
+    st.session_state["messages"].append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    history_payload = [
+        {"role": m["role"], "content": m["content"]} for m in st.session_state["messages"][:-1]
+    ]
+
+    with st.chat_message("assistant"):
+        t_start = time.perf_counter()
+        retrieval_meta = {}
+        verification = {}
+        placeholder = st.empty()
+        acc = []
+
+        with st.spinner("LangGraph Agent đang phân tích, truy xuất Hybrid+Graph và kiểm tra CRAG..."):
+            stream_iter = stream_query_pipeline(
+                query=prompt,
+                as_of_date=as_of_date,
+                chat_history=history_payload,
+            )
+            first_event = next(stream_iter, None)
+            if first_event and first_event.get("type") == "retrieval_done":
+                retrieval_meta = first_event["data"]
+
+        stream_error = None
         try:
-            plan, context, timings = _run_retrieval(query)
+            for event in stream_iter:
+                if event.get("type") == "token":
+                    acc.append(event["text"])
+                    placeholder.markdown(_sanitize_text("".join(acc)) + "▌")
+                elif event.get("type") == "done":
+                    verification = event.get("verification", {})
         except Exception as exc:
-            st.error(f"Pipeline failed: {exc}")
-            st.stop()
+            stream_error = str(exc)
 
-    metric_cols = st.columns(4)
-    metric_cols[0].metric("Orchestrator", f"{timings.get('orchestrator', 0):.2f}s")
-    metric_cols[1].metric("Retriever", f"{timings.get('retriever', 0):.2f}s")
-    generator_metric = metric_cols[2].empty()
-    generator_metric.metric("Generator", "streaming")
-    total_metric = metric_cols[3].empty()
-    total_metric.metric("Total", f"{sum(timings.values()):.2f}s")
+        final_answer = _sanitize_text("".join(acc))
+        placeholder.markdown(final_answer)
+        if stream_error:
+            st.warning(
+                f"Kết nối LLM bị gián đoạn giữa chừng ({stream_error}). "
+                "Phần nội dung phía trên đã được giữ lại — bạn có thể bấm gửi lại để hoàn tất."
+            )
+        total_s = time.perf_counter() - t_start
 
-    st.subheader("Answer")
-    if plan.get("out_of_scope"):
-        st.markdown(plan.get("out_of_scope_reply", "Câu hỏi nằm ngoài phạm vi tra cứu pháp luật Việt Nam."))
-    elif not context.strip():
-        st.warning("Không tìm thấy văn bản pháp luật liên quan trong cơ sở dữ liệu.")
-    else:
-        t2 = time.perf_counter()
-        try:
-            answer = st.write_stream(generate_stream(query, context, plan["query_type"]))
-        except Exception as exc:
-            st.error(f"Generator failed: {exc}")
-            st.stop()
-        timings["generator"] = time.perf_counter() - t2
-        generator_metric.metric("Generator", f"{timings['generator']:.2f}s")
-        total_metric.metric("Total", f"{sum(timings.values()):.2f}s")
-        st.session_state["last_answer"] = answer
+        timings = retrieval_meta.get("timings", {})
+        mcols = st.columns(4)
+        mcols[0].metric("Router", f"{timings.get('router', 0):.2f}s")
+        mcols[1].metric("Hybrid+Graph", f"{timings.get('retriever', 0):.2f}s")
+        mcols[2].metric("CRAG Grader", f"{timings.get('crag_grader', 0):.2f}s")
+        mcols[3].metric("Total", f"{total_s:.2f}s")
 
-    with st.expander("Retrieval plan", expanded=False):
-        st.json(plan)
+        _render_verification_badge(verification)
+        _render_evidence_and_diff(
+            retrieval_meta.get("retrieved_articles", []),
+            retrieval_meta.get("trace", []),
+        )
 
-    with st.expander("Retrieved context", expanded=False):
-        blocks = _split_context_blocks(context)
-        if not blocks:
-            st.warning("No retrieved context.")
-        for idx, block in enumerate(blocks, start=1):
-            title = block.splitlines()[0][:140] if block.splitlines() else f"Result {idx}"
-            with st.expander(f"{idx}. {title}", expanded=idx <= 2):
-                st.text(block)
+        st.session_state["messages"].append(
+            {
+                "role": "assistant",
+                "content": final_answer,
+                "meta": {
+                    "verification": verification,
+                    "retrieved_articles": retrieval_meta.get("retrieved_articles", []),
+                    "trace": retrieval_meta.get("trace", []),
+                },
+            }
+        )

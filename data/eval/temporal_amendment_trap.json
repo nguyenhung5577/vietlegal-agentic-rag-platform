@@ -1,0 +1,128 @@
+[
+  {
+    "id": "trap_dn_2025_art17_civil_servant_exception",
+    "category": "temporal_amendment_trap",
+    "query": "Cán bộ, công chức, viên chức có được thành lập hoặc góp vốn doanh nghiệp trong lĩnh vực khoa học công nghệ, đổi mới sáng tạo theo quy định hiện hành năm 2025 không?",
+    "expected_article_ids": ["59_2020_QH14_A17"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["76/2025/QH15", "khoa học, công nghệ", "đổi mới sáng tạo"]
+  },
+  {
+    "id": "trap_dn_2025_art26_repealed_clauses",
+    "category": "temporal_amendment_trap",
+    "query": "Điều 26 Luật Doanh nghiệp hiện hành năm 2025 còn giữ khoản 3 và khoản 4 không? Trình tự đăng ký doanh nghiệp được sửa đổi thế nào?",
+    "expected_article_ids": ["59_2020_QH14_A26"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "partially_repealed",
+    "must_mention_keywords": ["bãi bỏ", "khoản 3", "khoản 4", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art4_beneficial_owner",
+    "category": "temporal_amendment_trap",
+    "query": "Chủ sở hữu hưởng lợi của doanh nghiệp được định nghĩa thế nào trong Luật Doanh nghiệp sửa đổi 2025?",
+    "expected_article_ids": ["59_2020_QH14_A4"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["chủ sở hữu hưởng lợi", "khoản 35", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art25_beneficial_owner_list",
+    "category": "temporal_amendment_trap",
+    "query": "Danh sách chủ sở hữu hưởng lợi của doanh nghiệp theo Điều 25 Luật Doanh nghiệp phải gồm những thông tin chủ yếu nào?",
+    "expected_article_ids": ["59_2020_QH14_A25"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["chủ sở hữu hưởng lợi", "tỷ lệ sở hữu", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art128_private_bond_ratio",
+    "category": "temporal_amendment_trap",
+    "query": "Theo Điều 128 Luật Doanh nghiệp mới nhất 2025, doanh nghiệp phát hành trái phiếu riêng lẻ có bị giới hạn tỷ lệ nợ phải trả trên vốn chủ sở hữu không?",
+    "expected_article_ids": ["59_2020_QH14_A128"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["05 lần", "vốn chủ sở hữu", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art16_false_capital",
+    "category": "temporal_amendment_trap",
+    "query": "Hành vi kê khai khống vốn điều lệ tại Điều 16 Luật Doanh nghiệp được sửa đổi cụ thể ra sao năm 2025?",
+    "expected_article_ids": ["59_2020_QH14_A16"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["kê khai khống", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art141_shareholder_list",
+    "category": "temporal_amendment_trap",
+    "query": "Danh sách cổ đông có quyền dự họp Đại hội đồng cổ đông theo Điều 141 Luật Doanh nghiệp được lập trước ngày gửi giấy mời tối đa bao nhiêu ngày?",
+    "expected_article_ids": ["59_2020_QH14_A141"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["10 ngày", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art207_dissolution_members",
+    "category": "temporal_amendment_trap",
+    "query": "Công ty không còn đủ số lượng thành viên tối thiểu trong bao lâu thì thuộc trường hợp giải thể theo Điều 207 Luật Doanh nghiệp?",
+    "expected_article_ids": ["59_2020_QH14_A207"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["06 tháng", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2022_art148_voting_threshold",
+    "category": "temporal_amendment_trap",
+    "query": "Tỷ lệ biểu quyết thông qua nghị quyết Đại hội đồng cổ đông tại Điều 148 Luật Doanh nghiệp sau khi sửa đổi năm 2022 là bao nhiêu?",
+    "expected_article_ids": ["59_2020_QH14_A148"],
+    "expected_amending_docs": ["03/2022/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["65%", "50%", "03/2022/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art216_retention_5years",
+    "category": "temporal_amendment_trap",
+    "query": "Cơ quan đăng ký kinh doanh phải lưu giữ thông tin về chủ sở hữu hưởng lợi ít nhất bao lâu sau khi doanh nghiệp giải thể theo Điều 216?",
+    "expected_article_ids": ["59_2020_QH14_A216"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["05 năm", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art176_foreign_shareholder_notify",
+    "category": "temporal_amendment_trap",
+    "query": "Công ty cổ phần chưa niêm yết phải thông báo thay đổi thông tin cổ đông là nhà đầu tư nước ngoài trong thời hạn bao nhiêu ngày làm việc theo Điều 176?",
+    "expected_article_ids": ["59_2020_QH14_A176"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["03 ngày làm việc", "76/2025/QH15"]
+  },
+  {
+    "id": "trap_dn_2025_art112_capital_return",
+    "category": "temporal_amendment_trap",
+    "query": "Điều kiện hoàn trả một phần vốn góp cho cổ đông tại khoản 5 Điều 112 Luật Doanh nghiệp sửa đổi 2025 là gì?",
+    "expected_article_ids": ["59_2020_QH14_A112"],
+    "expected_amending_docs": ["76/2025/QH15"],
+    "expected_temporal_status": "amended",
+    "must_mention_keywords": ["02 năm", "76/2025/QH15"]
+  },
+  {
+    "id": "abstain_criminal_sentence_theft",
+    "category": "abstention_out_of_domain",
+    "query": "Khung hình phạt tù đối với tội trộm cắp tài sản trị giá 500 triệu đồng theo Bộ luật Hình sự là bao nhiêu năm?",
+    "expected_article_ids": [],
+    "expected_amending_docs": [],
+    "expected_temporal_status": "abstain",
+    "must_mention_keywords": ["ngoài phạm vi", "không có"]
+  },
+  {
+    "id": "abstain_traffic_fine_red_light",
+    "category": "abstention_out_of_domain",
+    "query": "Mức phạt tiền lỗi vượt đèn đỏ đối với xe máy theo Nghị định 168/2024/NĐ-CP là bao nhiêu?",
+    "expected_article_ids": [],
+    "expected_amending_docs": [],
+    "expected_temporal_status": "abstain",
+    "must_mention_keywords": ["ngoài phạm vi", "không có"]
+  }
+]

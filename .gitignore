@@ -17,8 +17,16 @@ __pycache__/
 Thumbs.db
 
 chroma_db/
+qdrant_db/
 bm25_index.json
 data/ingested_sample.json
+data/legal_graph.json
+data/legal_graph_local.json
+
+# Local scratch, notebooks & personal files
+notebook.ipynb
+personal/
+HANDOFF.md
 
 *.log
 streamlit.log

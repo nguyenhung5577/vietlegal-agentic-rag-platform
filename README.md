@@ -5,195 +5,126 @@ app_file: web_app.py
 pinned: false
 ---
 
-# VietLegal Agentic RAG Platform
+# VietLegal v2.0 — Temporal Agentic GraphRAG Platform
 
-VietLegalRAG is a Vietnamese legal RAG demo for enterprise, investment, decree, appendix, and table-heavy legal documents.
+**VietLegal v2.0** is a production-oriented Vietnamese legal research & compliance platform covering **17,240+ codified articles** across **1,201 Laws, Decrees, and Circulars** (Finance, Banking, Insurance, Enterprise, Investment, Tax, Accounting, Commerce & Labor), layered with an **Amendment & Temporal Overlay** for 2025–2026 statutory updates (`76/2025/QH15`, `143/2025/QH15`, `168/2025/NĐ-CP`).
 
-Live demo: https://huggingface.co/spaces/jasongyn/viet-legal-rag
+- **Live Demo (HF Spaces):** https://huggingface.co/spaces/jasongyn/viet-legal-rag
+- **Published Models & Datasets (Hugging Face Hub):**
+  - Embedding (Matryoshka 1024/512/256d): [`jasongyn/vietlegal-embed-mrl-v2`](https://huggingface.co/jasongyn/vietlegal-embed-mrl-v2)
+  - Local Cross-Encoder Reranker: [`jasongyn/vietlegal-reranker-v2`](https://huggingface.co/jasongyn/vietlegal-reranker-v2)
+  - 8-Topic Codified Corpus & Graph Edges: [`jasongyn/vietlegal-graphrag-corpus`](https://huggingface.co/jasongyn/vietlegal-graphrag-corpus)
+  - Leakage-Free Hard-Negative Training & Held-Out Eval Set: [`jasongyn/vietlegal-hard-negatives`](https://huggingface.co/jasongyn/vietlegal-hard-negatives)
 
-The app is a technical demo, not legal advice.
+> Technical AI Engineering project — not formal legal advice.
 
-## Highlights
+---
 
-- Agentic query planning: an orchestrator turns user questions into focused legal search queries.
-- Hybrid retrieval: vector search with `AITeamVN/Vietnamese_Embedding` plus BM25 and reciprocal-rank fusion.
-- Exact lookup shortcut: direct retrieval for queries such as `Dieu 17 Luat Doanh nghiep 2020`.
-- Optional reranking: Cohere reranks fused retrieval candidates when `COHERE_API_KEY` is available.
-- Answer generation: Gemini synthesizes cited legal answers from retrieved context.
-- Streamlit UI: sample questions, streaming answers, retrieval trace, and timing metrics.
-- Hugging Face Space deployment script with API keys stored as Space secrets.
+## System Architecture
 
-## Current Corpus
+```mermaid
+flowchart LR
+    U[User Query + History + as_of_date] --> R[Contextualizer & Temporal Router]
+    R -->|out_of_scope| OOS[Fast Abstention]
+    R -->|sub-queries| RET[Qdrant Unified Hybrid\nMRL-512d Dense + Sparse IDF]
+    RET --> DEDUP[Canonical Deduplication\n& Sub-Query Balanced Pool]
+    DEDUP --> RR[Hardware-Aware Reranker\nFine-tuned Cross-Encoder / Cohere / RRF]
+    RR --> GRAPH[1-Hop Temporal LegalGraph\nAMENDS · REPEALS · CITES · RELATED_TO]
+    GRAPH --> CRAG[CRAG Evidence Grader]
+    CRAG -->|insufficient facet| RET
+    CRAG -->|sufficient| GEN[IRAC Legal Synthesizer\nGemini + Automatic Fallback Chain]
+    GEN --> VER[Deterministic Citation &\nTemporal Validity Verifier]
+    VER -->|ungrounded / stale| GEN
+    VER -->|passed| OUT[Grounded Answer + Diff + Graph Trace]
+```
 
-The repository includes processed Markdown legal documents for:
+## Key Architectural Highlights (v2.0)
 
-- Luat Doanh nghiep 2020 and amendment materials.
-- Luat Dau tu 2025.
-- Nghi dinh 31/2021/ND-CP.
-- Nghi dinh 47/2021/ND-CP.
-- Nghi dinh 153/2020/ND-CP.
-- Nghi dinh 168/2025/ND-CP.
-- Appendices and table-derived legal entries used by the retriever.
+1. **Temporal & Amendment-Aware Legal Property Graph (`src/legal_graph.py`, `src/ingest.py`):**
+   - Parses amending statutes (`76/2025/QH15`, `03/2022/QH15`) into typed `AMENDS`, `REPEALS`, `SUPPLEMENTS`, and `REPLACES_TERM` patches linked to target articles with `effective_date`.
+   - **Consolidated Article Assembler** supports **Time-Travel (`as_of_date`)** queries: querying *Điều 26 Luật Doanh nghiệp 2020* as of 2025 automatically surfaces the repeal of Clauses 3 & 4 under `76/2025/QH15`, whereas querying as of `2024-12-31` returns the pre-amendment active text.
+   - Combines **2,343 official MoJ `RELATED_TO` graph edges** (Bộ Pháp Điển) + **600 local `CITES`/`AMENDS`/`REPEALS` edges** (`18,568` nodes, `2,943` edges).
+   - **Canonical Deduplication & Query-Aware Graph Expansion (`src/retriever.py`):** Maps 298 Pháp Điển duplicates to their amendment-aware canonical nodes, preserves round-robin facet balance on multi-part queries, and filters zero-overlap `CITES` noise during 1-hop expansion.
 
-Raw ODT documents are kept under `data/raw/`. Processed Markdown documents are under `data/markdown/`.
+2. **Qdrant Unified Hybrid Search + Domain Fine-Tuned Retrieval (`src/qdrant_store.py`, `src/local_reranker.py`):**
+   - Single-engine **Qdrant Local/Cloud** collection (**21,225 points**) storing **512d Matryoshka INT8 Dense Vectors** + **Native IDF Sparse Lexical Vectors** with RRF fusion and payload temporal/topic filtering (**8× vector memory reduction** vs. 1024d FP32).
+   - Hardware-aware reranker (`auto`): uses fine-tuned local **`jasongyn/vietlegal-reranker-v2`** on GPU (**42.18 ms/query** top-20), optional Cohere API or pre-exported ONNX on CPU, or fine-tuned MRL-512d Hybrid RRF pass-through.
 
-## Architecture
+3. **Stateful LangGraph CRAG + Deterministic Citation & Temporal Verifier (`src/agent.py`, `src/verifier.py`):**
+   - Multi-turn `Contextualizer & Temporal Router` → `Hybrid+Graph Retriever` → `CRAG Evidence Sufficiency Grader` (facet-aware fast-path + corrective query-rewrite loop) → `IRAC Legal Synthesizer` (Gemini/vLLM with automatic multi-model fallback chain and tight retry/timeout budgets) → `Deterministic Citation & Temporal Verifier` (detects ungrounded article citations, supports Pháp Điển codified IDs like `Điều 20.2.LQ.98`, and prevents repealed-clause blindness).
+
+4. **Production Interfaces & Observability:**
+   - **FastAPI Backend (`src/api.py`)**: REST + SSE streaming (`/v1/query`, `/v1/query/stream`, `/v1/article/{id}`, `/v1/graph/{id}`).
+   - **FastMCP Server (`src/mcp_server.py`)**: Exposes `search_vietnamese_law`, `get_article_with_amendments`, and `traverse_legal_graph` over Model Context Protocol.
+   - **Streamlit Interactive UI (`web_app.py`)**: Multi-turn chat, Time-Travel date selector, **Amendment Diff View**, **Legal Graph Neighbor Inspector**, **LangGraph Trace**, and optional **Langfuse** tracing.
+
+---
+
+## Leakage-Free Retrieval Ablation Study
+
+Evaluated on **300 unseen held-out queries** (disjoint by `subject_id` from training) across the full **17,240-article** Finance/Banking/Enterprise/Tax/Labor corpus (`data/eval/ablation_results.json`), fine-tuned on NVIDIA RTX PRO 6000 Blackwell (96GB BF16):
+
+| Configuration | Dim | Recall@5 | Recall@10 | MRR@10 | NDCG@10 |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| BM25 only | Sparse | 0.7500 | 0.8400 | 0.6291 | 0.6799 |
+| `Qwen/Qwen3-Embedding-0.6B` (Zero-shot Dense) | 1024d | 0.8267 | 0.8600 | 0.7177 | 0.7528 |
+| `AITeamVN/Vietnamese_Embedding` (Zero-shot Dense) | 1024d | 0.8333 | 0.8733 | 0.7431 | 0.7750 |
+| `AITeamVN/Vietnamese_Embedding` + BM25 (Hybrid RRF) | 1024d | 0.8467 | 0.8933 | 0.7386 | 0.7763 |
+| **Fine-tuned `vietlegal-embed-mrl-v2` (MRL 512d Dense)** | **512d** | 0.8500 | 0.8867 | 0.7751 | 0.8022 |
+| **Fine-tuned `vietlegal-embed-mrl-v2` (1024d Hybrid RRF)** | 1024d | 0.8500 | 0.9200 | 0.7536 | 0.7935 |
+| **MRL-512d Hybrid + Zero-shot `bge-reranker-v2-m3`** | 512d | 0.8767 | 0.9033 | 0.7905 | 0.8183 |
+| **MRL-512d Hybrid + Fine-tuned `vietlegal-reranker-v2`** | **512d** | **0.8967** | **0.9233** | **0.8180** | **0.8437** |
+
+**Key Takeaways:**
+- **+7.94 MRR@10 / +6.74 NDCG@10 / +5.00 Recall@5** over the zero-shot Hybrid RRF baseline (**+18.89 MRR@10 / +16.38 NDCG@10** over BM25).
+- **Matryoshka 512d** alone beats the 1024d zero-shot dense baseline by **+2.72 NDCG@10** while halving vector dimensionality.
+- **19/19 unit & integration tests** pass covering Amendment Parsing, Time-Travel consolidation, PhapDien canonical deduplication, query-aware graph expansion, multi-part facet coverage, and Deterministic Citation/Temporal Verification.
+
+---
+
+## Repository Structure
 
 ```text
-User question
-  -> Orchestrator Agent
-     -> query classification
-     -> search query decomposition
-  -> LegalRetriever
-     -> exact article/appendix lookup
-     -> vector retrieval + BM25
-     -> reciprocal-rank fusion
-     -> optional Cohere rerank
-     -> cross-reference expansion
-  -> Generator Agent
-     -> Gemini answer synthesis
-     -> streamed response in Streamlit
+vietlegal-agentic-rag-platform/
+├── src/
+│   ├── agent.py            # LangGraph CRAG StateGraph, Router, Synthesizer (fallback chain), Verifier node
+│   ├── retriever.py        # Hybrid Qdrant + Canonical Dedup + Multi-Query Balancing + 1-Hop Graph Expansion
+│   ├── legal_graph.py      # Temporal & Amendment-Aware Property Graph + Time-Travel Consolidator
+│   ├── qdrant_store.py     # Qdrant Unified Dense (MRL INT8) + Sparse IDF Hybrid Store
+│   ├── local_reranker.py   # Hardware-aware Cross-Encoder Reranker (Torch GPU / Cohere / ONNX / RRF)
+│   ├── verifier.py         # Deterministic Citation Grounding & Temporal Validity Verifier
+│   ├── ingest.py           # Hierarchical Legal & Amendment Clause Parser
+│   ├── index_builder.py    # End-to-end Qdrant + LegalGraph index builder
+│   ├── api.py              # FastAPI REST & SSE Streaming server
+│   ├── mcp_server.py       # FastMCP Model Context Protocol server
+│   └── config.py           # Environment-driven configuration
+├── tests/                  # 19 unit & integration tests (graph, temporal retrieval, verifier)
+├── data/eval/              # Ablation results & temporal amendment trap test suite
+├── scripts/                # Retrieval evaluation & Hugging Face Space deployment
+├── web_app.py              # Streamlit v2.0 Interactive UI
+└── requirements.txt
 ```
 
-## Setup
+---
 
-```powershell
-cd D:\Projects\Personal\VietLegalRAG\vietlegal-agentic-rag-platform
-& 'D:\Projects\Personal\VietLegalRAG\.venv\Scripts\Activate.ps1'
-python -m pip install -r requirements.txt
-copy .env.example .env
-```
+## Quickstart
 
-Fill `.env` with your own keys:
+```bash
+cp .env.example .env  # Fill GROQ_API_KEY and GOOGLE_GENERATOR_API_KEY
+pip install -r requirements.txt
 
-```env
-GROQ_API_KEY=...
-GOOGLE_GENERATOR_API_KEY=...
-COHERE_API_KEY=...
-```
+# 1. Build Qdrant Hybrid Index + LegalPropertyGraph (local + optional 17.2K PhapDien corpus)
+python -m src.index_builder --rebuild --include-phapdien
 
-Backward-compatible `GOOGLE_API_KEY` also works for the generator.
-
-## Run The App
-
-```powershell
-$env:PYTHONIOENCODING='utf-8'
+# 2. Run Streamlit Interactive UI
 streamlit run web_app.py
+
+# 3. Run FastAPI Backend (REST + SSE)
+uvicorn src.api:app --host 0.0.0.0 --port 8000
+
+# 4. Run FastMCP Server
+python -m src.mcp_server
+
+# 5. Run Unit & Temporal Verification Tests
+python -m unittest discover -s tests -v
 ```
-
-The web app always runs the full pipeline: orchestrator, retriever, and generator.
-
-## CLI Query
-
-```powershell
-$env:PYTHONIOENCODING='utf-8'
-python -m src.agent "Dieu 17 Luat Doanh nghiep 2020 quy dinh ve dieu gi?"
-```
-
-## Convert Raw ODT Documents
-
-The ODT conversion script uses Pandoc and BeautifulSoup to:
-
-- convert ODT to HTML/Markdown;
-- extract basic document metadata;
-- linearize legal tables into searchable prose;
-- write Markdown files with frontmatter.
-
-Install Pandoc first, then run:
-
-```powershell
-python -m scripts.convert_odt_to_md --input-dir data/raw --output-dir data/markdown
-```
-
-After converting or editing documents, rebuild the retrieval indexes.
-
-## Build Indexes
-
-Resume indexing:
-
-```powershell
-$env:PYTHONIOENCODING='utf-8'
-python -m src.index_builder
-```
-
-Clean rebuild:
-
-```powershell
-$env:PYTHONIOENCODING='utf-8'
-python -m src.index_builder --rebuild
-```
-
-Local artifacts are intentionally ignored by Git:
-
-- `chroma_db/`
-- `bm25_index.json`
-- `.cache/`
-- `.env`
-
-The Hugging Face Space deployment script uploads `chroma_db/` and `bm25_index.json` separately so the Space can run without rebuilding indexes at startup.
-
-## Evaluate Retrieval
-
-Run a small golden-query retrieval check:
-
-```powershell
-python -m scripts.evaluate_retrieval --top-k 5
-```
-
-The script checks whether expected legal document numbers and article titles appear in the top-k retrieval results.
-
-## Deploy To Hugging Face Spaces
-
-Login first:
-
-```powershell
-hf auth login --add-to-git-credential
-```
-
-Deploy:
-
-```powershell
-python -m scripts.deploy_hf_space --repo-id jasongyn/viet-legal-rag
-```
-
-The deploy script:
-
-- uploads app/runtime files to the Space;
-- uploads local indexes needed by the Space;
-- reads local `.env`;
-- stores API keys as Hugging Face Space secrets;
-- does not upload `.env`.
-
-## Configuration
-
-Useful `.env` knobs:
-
-```env
-TOP_K_RETRIEVE=50
-TOP_K_RERANK=20
-MAX_SEARCH_QUERIES=4
-EXACT_LOOKUP_SHORT_CIRCUIT=true
-MAX_CONTEXT_ARTICLES=6
-MAX_REFERENCE_ARTICLES=2
-MAX_ARTICLE_CHARS=4000
-MAX_CONTEXT_CHARS=18000
-EMBED_BATCH_SIZE=8
-MAX_CPU_CORES=12
-```
-
-- Increase `TOP_K_RETRIEVE` for more recall.
-- Increase `TOP_K_RERANK` when you want more reranked articles kept.
-- Keep `MAX_SEARCH_QUERIES` bounded to avoid too many reranker calls per user query.
-- Reduce `MAX_CONTEXT_*` values to lower generator latency and token cost.
-
-## Screenshots
-
-### Web UI
-
-![VietLegal RAG web UI](assets/UI.png)
-
-### Example Answer
-
-![VietLegal RAG example answer part 1](assets/Answer1.png)
-
-![VietLegal RAG example answer part 2](assets/Answer2.png)

@@ -15,6 +15,9 @@ SECRET_KEYS = (
     "GOOGLE_API_KEY",
     "GOOGLE_ORCHESTRATOR_API_KEY",
     "COHERE_API_KEY",
+    "QDRANT_API_KEY",
+    "LANGFUSE_PUBLIC_KEY",
+    "LANGFUSE_SECRET_KEY",
 )
 
 VARIABLE_KEYS = (
@@ -22,11 +25,25 @@ VARIABLE_KEYS = (
     "GROQ_MODEL",
     "GOOGLE_GENERATOR_MODEL",
     "GOOGLE_MODEL",
+    "GOOGLE_FALLBACK_MODELS",
+    "GOOGLE_THINKING_BUDGET",
     "GOOGLE_ORCHESTRATOR_MODEL",
+    "GENERATOR_TIMEOUT_SECONDS",
+    "GENERATOR_MAX_RETRIES",
+    "ORCHESTRATOR_TIMEOUT_SECONDS",
+    "EMBEDDING_MODEL_NAME",
+    "EMBEDDING_DIM",
+    "RERANKER_BACKEND",
+    "LOCAL_RERANKER_MODEL",
     "COHERE_RERANK_MODEL",
+    "QDRANT_URL",
+    "QDRANT_COLLECTION",
+    "LANGFUSE_HOST",
     "TOP_K_RETRIEVE",
     "TOP_K_RERANK",
     "MAX_SEARCH_QUERIES",
+    "MAX_CRAG_LOOPS",
+    "ENABLE_CITATION_VERIFIER",
     "EXACT_LOOKUP_SHORT_CIRCUIT",
     "MAX_CONTEXT_ARTICLES",
     "MAX_REFERENCE_ARTICLES",
@@ -42,8 +59,8 @@ ALLOW_PATTERNS = (
     "requirements.txt",
     "src/**",
     "data/markdown/**",
-    "bm25_index.json",
-    "chroma_db/**",
+    "data/legal_graph.json",
+    "qdrant_db/**",
 )
 
 IGNORE_PATTERNS = (
@@ -64,14 +81,15 @@ def _is_real_value(value: str | None) -> bool:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Deploy VietLegalRAG to a Hugging Face Space.")
+    parser = argparse.ArgumentParser(description="Deploy VietLegal v2.0 to a Hugging Face Space.")
     parser.add_argument("--repo-id", default=DEFAULT_REPO_ID)
     parser.add_argument("--skip-upload", action="store_true")
     parser.add_argument("--skip-secrets", action="store_true")
     args = parser.parse_args()
 
     env = dotenv_values(ROOT / ".env")
-    api = HfApi(token=os.getenv("HF_TOKEN") or None)
+    token = env.get("HF_TOKEN") or os.getenv("HF_TOKEN") or None
+    api = HfApi(token=token)
 
     if not args.skip_secrets:
         for key in SECRET_KEYS:
@@ -93,7 +111,7 @@ def main() -> int:
             folder_path=ROOT,
             allow_patterns=list(ALLOW_PATTERNS),
             ignore_patterns=list(IGNORE_PATTERNS),
-            commit_message="Deploy VietLegalRAG Streamlit app",
+            commit_message="Deploy VietLegal v2.0 (LangGraph + Qdrant Hybrid + Temporal LegalGraph)",
         )
         print(f"Uploaded Space commit: {commit.oid}")
 

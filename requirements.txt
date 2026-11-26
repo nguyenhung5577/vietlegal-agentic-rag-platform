@@ -1,29 +1,39 @@
-# ── Multi-Agent LLMs ──
+# ── Agentic Orchestration (LangGraph + Multi-LLM) ──
+langgraph
 langchain-groq
 langchain-google-genai
+langchain-openai
 langchain-core
 
-# ── LlamaIndex (Retrieval) ──
-llama-index-core
-llama-index-vector-stores-chroma
-llama-index-embeddings-huggingface
-llama-index-retrievers-bm25
+# ── Vector & Hybrid Search (Qdrant) + Legal Graph ──
+qdrant-client
+networkx
 
-# ── Vector DB ──
-chromadb
-
-# ── Reranker (API — no local model) ──
-cohere
-
-# ── Embedding model runtime ──
+# ── Embedding & Local ONNX Reranker ──
 sentence-transformers
 torch
+transformers
+onnxruntime
+optimum[onnxruntime]
+huggingface-hub<1.0
+datasets<4.0
 
-# ── NLP ──
+# ── Optional Reranker Fallback ──
+cohere
+
+# ── MCP Server & FastAPI Backend ──
+mcp
+fastapi
+uvicorn[standard]
+pydantic
+
+# ── Observability & Evaluation ──
+langfuse
+
+# ── NLP & Utilities ──
 underthesea
-
-# ── Utilities ──
 pyyaml
 beautifulsoup4
 python-dotenv
 streamlit
+pytest

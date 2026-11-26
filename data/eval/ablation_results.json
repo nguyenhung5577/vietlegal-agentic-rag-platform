@@ -1,0 +1,82 @@
+{
+  "BM25_only": {
+    "Recall@5": 0.75,
+    "Recall@10": 0.84,
+    "MRR@10": 0.6291,
+    "NDCG@10": 0.6799
+  },
+  "Vietnamese_Embedding_ZeroShot_Dense": {
+    "Recall@5": 0.8333,
+    "Recall@10": 0.8733,
+    "MRR@10": 0.7431,
+    "NDCG@10": 0.775
+  },
+  "Vietnamese_Embedding_ZeroShot_Hybrid_RRF": {
+    "Recall@5": 0.8467,
+    "Recall@10": 0.8933,
+    "MRR@10": 0.7386,
+    "NDCG@10": 0.7763
+  },
+  "Qwen3_Embedding_0.6B_ZeroShot_Dense": {
+    "Recall@5": 0.8267,
+    "Recall@10": 0.86,
+    "MRR@10": 0.7177,
+    "NDCG@10": 0.7528
+  },
+  "Qwen3_Embedding_0.6B_ZeroShot_Hybrid_RRF": {
+    "Recall@5": 0.8067,
+    "Recall@10": 0.87,
+    "MRR@10": 0.6979,
+    "NDCG@10": 0.7396
+  },
+  "FineTuned_Embed_1024d_Dense": {
+    "Recall@5": 0.85,
+    "Recall@10": 0.89,
+    "MRR@10": 0.7817,
+    "NDCG@10": 0.8079
+  },
+  "FineTuned_Embed_1024d_Hybrid_RRF": {
+    "Recall@5": 0.85,
+    "Recall@10": 0.92,
+    "MRR@10": 0.7536,
+    "NDCG@10": 0.7935
+  },
+  "FineTuned_Embed_MRL_512d_Dense": {
+    "Recall@5": 0.85,
+    "Recall@10": 0.8867,
+    "MRR@10": 0.7751,
+    "NDCG@10": 0.8022
+  },
+  "FineTuned_Embed_MRL_512d_Hybrid_RRF": {
+    "Recall@5": 0.8433,
+    "Recall@10": 0.91,
+    "MRR@10": 0.7436,
+    "NDCG@10": 0.7836
+  },
+  "FT_MRL512_Hybrid + ZeroShot_BGE_Reranker": {
+    "Recall@5": 0.8767,
+    "Recall@10": 0.9033,
+    "MRR@10": 0.7905,
+    "NDCG@10": 0.8183
+  },
+  "FT_MRL512_Hybrid + FineTuned_Legal_Reranker": {
+    "Recall@5": 0.8967,
+    "Recall@10": 0.9233,
+    "MRR@10": 0.818,
+    "NDCG@10": 0.8437
+  },
+  "_meta": {
+    "corpus_size": 17240,
+    "unique_statutes": 1201,
+    "in_domain_graph_edges": 2343,
+    "local_amendment_graph_edges": 600,
+    "eval_heldout_queries": 300,
+    "train_triplets": 1600,
+    "reranker_train_pairs": 9600,
+    "reranker_top20_gpu_ms": 42.18,
+    "embed_hf_repo": "jasongyn/vietlegal-embed-mrl-v2",
+    "reranker_hf_repo": "jasongyn/vietlegal-reranker-v2",
+    "corpus_hf_repo": "jasongyn/vietlegal-graphrag-corpus",
+    "hard_negatives_hf_repo": "jasongyn/vietlegal-hard-negatives"
+  }
+}
