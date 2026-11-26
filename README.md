@@ -23,19 +23,29 @@ pinned: false
 ## System Architecture
 
 ```mermaid
-flowchart LR
-    U[User Query + History + as_of_date] --> R[Contextualizer & Temporal Router]
-    R -->|out_of_scope| OOS[Fast Abstention]
-    R -->|sub-queries| RET[Qdrant Unified Hybrid\nMRL-512d Dense + Sparse IDF]
-    RET --> DEDUP[Canonical Deduplication\n& Sub-Query Balanced Pool]
-    DEDUP --> RR[Hardware-Aware Reranker\nFine-tuned Cross-Encoder / Cohere / RRF]
-    RR --> GRAPH[1-Hop Temporal LegalGraph\nAMENDS · REPEALS · CITES · RELATED_TO]
-    GRAPH --> CRAG[CRAG Evidence Grader]
-    CRAG -->|insufficient facet| RET
-    CRAG -->|sufficient| GEN[IRAC Legal Synthesizer\nGemini + Automatic Fallback Chain]
-    GEN --> VER[Deterministic Citation &\nTemporal Validity Verifier]
+flowchart TD
+    U["User Query + Chat History + Time-Travel (as_of_date)"] --> R["1. Contextualizer & Temporal Router (Groq)"]
+    R -->|out_of_scope| OOS["Fast Abstention (< 2s)"]
+    R -->|sub-queries| RET
+
+    subgraph RETRIEVAL["2. Temporal Hybrid + Graph Retrieval"]
+        direction TB
+        RET["Qdrant Unified Hybrid\n(MRL-512d INT8 Dense + Sparse IDF)"] --> DEDUP["Canonical Dedup & Multi-Query\nRound-Robin Pool"]
+        DEDUP --> RR["Hardware-Aware Reranker\n(Fine-tuned Cross-Encoder / Cohere / RRF)"]
+        RR --> GRAPH["1-Hop Temporal LegalGraph\n(AMENDS · REPEALS · CITES · RELATED_TO)"]
+    end
+
+    GRAPH --> CRAG["3. CRAG Evidence Grader\n(Facet-Aware Fast-Path)"]
+    CRAG -->|missing facet| RET
+    CRAG -->|sufficient| GEN
+
+    subgraph GENVER["4. Grounded Generation & Verification"]
+        direction TB
+        GEN["IRAC Legal Synthesizer\n(Gemini + 10s Failover Watchdog Chain)"] --> VER["Deterministic Citation &\nTemporal Validity Verifier"]
+    end
+
     VER -->|ungrounded / stale| GEN
-    VER -->|passed| OUT[Grounded Answer + Diff + Graph Trace]
+    VER -->|passed| OUT["Grounded Answer + Amendment Diff + Graph Trace"]
 ```
 
 ## Key Architectural Highlights (v2.0)
